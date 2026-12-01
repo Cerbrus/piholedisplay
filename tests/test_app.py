@@ -10,7 +10,7 @@ from PIL import Image
 from piholedisplay import screen
 from piholedisplay.app import FALLBACK_PHRASE, SNAPSHOT_SCALE, App, Signals, pick_phrase
 from piholedisplay.canvas import HEIGHT, WIDTH
-from piholedisplay.config import load_config
+from piholedisplay.config import PiholeConfig, load_config
 from piholedisplay.demo import demo_pihole, demo_system
 from piholedisplay.pihole import PiholeError
 
@@ -94,7 +94,7 @@ def run(config_dir, results, rounds, redraws=(), wake_after=None, system=None, *
     app = App(
         config_dir,
         Display(),
-        client_factory=lambda *_: client,
+        client_factory=options.pop('client_factory', lambda *_: client),
         system_reader=lambda: system or demo_system(),
         server_factory=Server,
         clock=clock,
@@ -235,14 +235,115 @@ def test_zero_interval_renders_once(config_dir):
 
 
 def test_local_config_overrides_nested_values(config_dir):
-    (config_dir / 'config.local.json').write_text(json.dumps({'pihole': {'api_url': 'http://other/api'}, 'draw_inverted': False}))
+    (config_dir / 'config.local.json').write_text(json.dumps({'http': {'port': 9000}, 'draw_inverted': False}))
 
     config = load_config(config_dir)
 
-    assert config.api_url == 'http://other/api'
-    assert config.password_file == '/etc/pihole/cli_pw'
+    assert config.http_port == 9000
+    assert config.http_max_age_seconds == 120
     assert not config.draw_inverted
     assert config.interval_minutes == 30
+    assert config.piholes == (PiholeConfig('http://localhost/api', '/etc/pihole/cli_pw'),)
+
+
+def test_local_config_replaces_the_list_of_piholes(config_dir):
+    (config_dir / 'config.local.json').write_text(json.dumps(TWO_PIHOLES))
+
+    assert load_config(config_dir).piholes == (
+        PiholeConfig('http://one/api', password='app-password'),
+        PiholeConfig('http://localhost/api', '/etc/pihole/cli_pw'),
+    )
+
+
+TWO_PIHOLES = {
+    'piholes': [
+        {'api_url': 'http://one/api', 'password': 'app-password'},
+        {'api_url': 'http://localhost/api', 'password_file': '/etc/pihole/cli_pw'},
+    ]
+}
+
+
+def run_two(config_dir, first, second, rounds=1, **options):
+    (config_dir / 'config.local.json').write_text(json.dumps(TWO_PIHOLES))
+    clients = {'http://one/api': Client(first), 'http://localhost/api': Client(second)}
+    created = []
+
+    def factory(api_url, password_file, password):
+        created.append((api_url, password_file, password))
+        return clients[api_url]
+
+    app, _, frames = run(config_dir, [], rounds, client_factory=factory, **options)
+    return app, created, clients, frames
+
+
+def test_every_pihole_gets_its_own_client_with_its_password(config_dir):
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], [demo_pihole()])
+
+    assert created == [('http://one/api', None, 'app-password'), ('http://localhost/api', '/etc/pihole/cli_pw', None)]
+    assert all(client.closed for client in clients.values())
+
+
+def test_the_numbers_of_all_piholes_are_summed(config_dir):
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], [demo_pihole(blocked=100, total=1000)])
+
+    assert frames[0].pihole.total == demo_pihole().total + 1000
+    assert frames[0].piholes == (True, True)
+    assert frames[0].overlay is None
+
+
+def test_one_pihole_down_shows_the_others_and_the_gap(config_dir):
+    app, created, clients, frames = run_two(config_dir, [PiholeError('down')], [demo_pihole()])
+
+    assert frames[0].overlay is None
+    assert frames[0].pihole == demo_pihole()
+    assert frames[0].piholes == (False, True)
+
+
+def test_a_pihole_coming_back_redraws_without_waiting_for_the_interval(config_dir):
+    app, created, clients, frames = run_two(config_dir, [PiholeError('down'), demo_pihole()], [demo_pihole()], rounds=2)
+
+    assert [frame.piholes for frame in frames] == [(False, True), (True, True)]
+    assert frames[1].refreshed == START + timedelta(seconds=60)
+    assert app.signals.waits == [60, 1800]
+
+
+def test_a_starting_pihole_is_left_out_until_its_history_is_in(config_dir):
+    loading = demo_pihole(uptime_seconds=120, loading=True, total=5)
+
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], [loading])
+
+    assert frames[0].pihole == demo_pihole()
+    assert frames[0].piholes == (True, False)
+
+
+def test_starting_shows_only_while_no_pihole_is_ready(config_dir):
+    loading = demo_pihole(uptime_seconds=120, loading=True)
+
+    app, created, clients, frames = run_two(config_dir, [PiholeError('down')], [loading])
+
+    assert overlays(frames) == ['Starting']
+    assert frames[0].overlay.detail == 'since 11:58'
+
+
+def test_no_data_shows_only_when_no_pihole_answers(config_dir):
+    app, created, clients, frames = run_two(config_dir, [PiholeError('down')], [PiholeError('down')])
+
+    assert overlays(frames) == ['No data']
+    assert frames[0].piholes == (False, False)
+
+
+def test_a_pihole_removed_from_the_config_is_logged_out(config_dir):
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], [demo_pihole()], once=True)
+    for client in clients.values():
+        client.closed = False
+    (config_dir / 'config.local.json').write_text(json.dumps({'piholes': TWO_PIHOLES['piholes'][1:]}))
+    app.config = load_config(config_dir)
+
+    app._fetch(app.clock())
+
+    assert clients['http://one/api'].closed
+    assert not clients['http://localhost/api'].closed
+    assert len(created) == 2
 
 
 def test_shipped_phrases_are_unique_and_fit_a_six_digit_count():
@@ -337,7 +438,7 @@ def test_png_shows_no_data_while_pihole_is_down(config_dir):
 
     app.png()
 
-    assert app._frame(app.clock(), False, False)[1].overlay.title == 'No data'
+    assert app._frame(app.clock(), [None], False)[1].overlay.title == 'No data'
     assert app.stats == demo_pihole()
 
 

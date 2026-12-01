@@ -52,7 +52,7 @@ sudo systemctl reload pihole-display   # redraw now, without waiting for the nex
 sudo systemctl stop pihole-display     # draws the "Stopped" frame
 ```
 
-No API key is needed: the display signs in with the CLI password Pi-hole keeps in `/etc/pihole/cli_pw`.
+No API key is needed for the local Pi-hole: the display signs in with the CLI password Pi-hole keeps in `/etc/pihole/cli_pw`. To add the numbers of other Pi-holes, list them in `config.local.json` with an app password each; see [Several Pi-holes](docs/configuration.md#several-pi-holes).
 
 ## Configuration
 

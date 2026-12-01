@@ -42,4 +42,14 @@ Decided on 2026-12-01:
 
 1. **One instance down**: the others' numbers are shown, and the count shows the gap (`1/2`). "No data" only when none answers.
 2. **One instance starting**: show whatever data there is. A starting instance is left out of the sums and the count until its history is in. "Starting" only when no instance is ready yet.
-3. **Count placement**: bottom center of the footer, where the update notice sits now (x 88). The update notice takes that spot when an update is available, and the count is not shown then. Still needs a mockup round for the exact look.
+3. **Count placement**: bottom center of the footer, where the update notice sits now (x 88). The update notice takes that spot when an update is available, and the count is not shown then.
+4. **Count look**: the `servers` icon (two slots in one box) with `2/2`, picked from a mockup round of two server icons, a raspberry, one dot per Pi-hole and plain text. Black when every Pi-hole has its numbers in, red on a gap (`1/2`). Shown only with two or more Pi-holes configured, also when all answer.
+5. **Clients**: the union of the client addresses from each Pi-hole's `stats/top_clients` (asked with a count of 10,000, so every client comes back). With one Pi-hole ready, its own `clients.active` is shown. `top_clients` leaves out clients in `webserver.api.excludeClients` and clients merged into an alias, so the union can be a little lower than the sum of the active counts.
+6. **Password**: each Pi-hole takes `password` (inline, in `config.local.json`) or `password_file`.
+7. **Blocklist**: size and age from the first ready Pi-hole in config order; the Pi-holes are synced from Pi-hole 1.
+8. **Blocking off**: with several Pi-holes off, "until" the latest timer when every one that is off has a timer, otherwise "since".
+9. **History**: buckets are added up by timestamp, so a Pi-hole with a shorter history lines up with the others.
+
+## Implemented
+
+2026-12-01: config, clients, sums, count and demo frame `one-down`. Not yet tried against a second live Pi-hole.

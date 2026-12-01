@@ -65,6 +65,25 @@ def test_lone_marker_sits_against_the_divider():
     assert ink(screen.render(voltage_only).red, slot)
 
 
+COUNT = (88, screen.FOOTER_Y, 135, HEIGHT)
+
+
+def test_pihole_count_is_black_when_all_answer_and_red_on_a_gap():
+    both, one_down = screen.render(FRAMES['normal-1']), screen.render(FRAMES['one-down'])
+
+    assert ink(both.black, COUNT) and not ink(both.red, COUNT)
+    assert ink(one_down.red, COUNT) and not ink(one_down.black, COUNT)
+
+
+@pytest.mark.parametrize('changes', [{'piholes': (True,)}, {'piholes': (True, False), 'pihole': demo_pihole(update='v6.7')}])
+def test_no_pihole_count_for_a_single_pihole_or_with_an_update(changes):
+    canvas = screen.render(replace(FRAMES['normal-1'], **changes))
+    update = 'pihole' in changes
+
+    assert ink(canvas.black, COUNT) == 0
+    assert bool(ink(canvas.red, COUNT)) == update
+
+
 def test_corner_padding_keeps_the_bottom_right_corner_empty():
     corner = (screen.STAMP_RIGHT - PADDING, screen.FOOTER_Y - 1, WIDTH, HEIGHT)
 
@@ -95,7 +114,7 @@ def test_alternate_frame_changes_only_the_lower_grid_rows():
 
 
 def test_chart_columns_spread_the_whole_history_evenly():
-    history = tuple((index, 1) for index in range(144))
+    history = tuple((index * 600, index, 1) for index in range(144))
     share = 144 / 69 - 2
 
     columns = screen.chart_columns(history, 69)
@@ -108,7 +127,7 @@ def test_chart_columns_spread_the_whole_history_evenly():
 
 def test_chart_columns_with_short_or_empty_history():
     assert screen.chart_columns((), 69) == []
-    assert screen.chart_columns(((5, 1), (7, 2)), 69) == [(5, 1), (7, 2)]
+    assert screen.chart_columns(((300, 5, 1), (900, 7, 2)), 69) == [(5, 1), (7, 2)]
 
 
 def test_chart_label_is_the_span_of_the_history():

@@ -2,6 +2,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,6 +12,7 @@ log = logging.getLogger(__name__)
 
 COMPONENTS = ('core', 'web', 'ftl')
 LOADED_SHARE = 0.99
+TOP_CLIENTS = 10_000
 
 
 class PiholeError(Exception):
@@ -39,7 +41,7 @@ def history_loading(total, entries):
     return sum(entry['total'] for entry in entries) < LOADED_SHARE * total
 
 
-def parse_stats(summary, history, blocking, messages, version, ftl, now):
+def parse_stats(summary, history, top_clients, blocking, messages, version, ftl, now):
     entries = sorted(history['history'], key=lambda entry: entry['timestamp'])
     queries, gravity = summary['queries'], summary['gravity']
     updated = gravity.get('last_update')
@@ -49,10 +51,11 @@ def parse_stats(summary, history, blocking, messages, version, ftl, now):
         total=queries['total'],
         percent_blocked=queries['percent_blocked'],
         clients=summary['clients']['active'],
+        client_ips=frozenset(client['ip'] for client in top_clients['clients']),
         blocklist_size=gravity['domains_being_blocked'],
         blocklist_updated=datetime.fromtimestamp(updated) if updated else None,
         queries_per_minute=queries_per_minute(entries),
-        history=tuple((entry['total'], entry['blocked']) for entry in entries),
+        history=tuple((entry['timestamp'], entry['total'], entry['blocked']) for entry in entries),
         blocking=blocking['blocking'] != 'disabled',
         blocking_until=now + timedelta(seconds=timer) if timer else None,
         messages=messages['count'],
@@ -62,10 +65,43 @@ def parse_stats(summary, history, blocking, messages, version, ftl, now):
     )
 
 
+def combine_history(instances):
+    buckets = {}
+    for stats in instances:
+        for timestamp, total, blocked in stats.history:
+            summed = buckets.get(timestamp, (0, 0))
+            buckets[timestamp] = (summed[0] + total, summed[1] + blocked)
+    return tuple((timestamp, *buckets[timestamp]) for timestamp in sorted(buckets))
+
+
+def combine(instances):
+    if len(instances) == 1:
+        return instances[0]
+    blocked = sum(stats.blocked for stats in instances)
+    total = sum(stats.total for stats in instances)
+    client_ips = frozenset().union(*(stats.client_ips for stats in instances))
+    off = [stats.blocking_until for stats in instances if not stats.blocking]
+    return replace(
+        instances[0],
+        blocked=blocked,
+        total=total,
+        percent_blocked=100 * blocked / total if total else 0.0,
+        clients=len(client_ips),
+        client_ips=client_ips,
+        queries_per_minute=sum(stats.queries_per_minute for stats in instances),
+        history=combine_history(instances),
+        blocking=not off,
+        blocking_until=max(off) if off and all(off) else None,
+        messages=sum(stats.messages for stats in instances),
+        update=next((stats.update for stats in instances if stats.update), None),
+    )
+
+
 class PiholeClient:
-    def __init__(self, api_url, password_file, timeout=10, opener=urllib.request.urlopen):
+    def __init__(self, api_url, password_file=None, password=None, timeout=10, opener=urllib.request.urlopen):
         self.api_url = api_url.rstrip('/')
         self.password_file = Path(password_file) if password_file else None
+        self.password = password
         self.timeout = timeout
         self.opener = opener
         self.sid = None
@@ -75,6 +111,7 @@ class PiholeClient:
             return parse_stats(
                 self._get('stats/summary'),
                 self._get('history'),
+                self._get(f'stats/top_clients?count={TOP_CLIENTS}'),
                 self._get('dns/blocking'),
                 self._get('info/messages/count'),
                 self._get('info/version'),
@@ -106,17 +143,22 @@ class PiholeClient:
         return body
 
     def _login(self):
-        if not self.password_file:
+        password = self.password or self._read_password()
+        if not password:
             return
-        try:
-            password = self.password_file.read_text().strip()
-        except OSError as error:
-            raise PiholeError(f'cannot read {self.password_file}: {error}') from error
         status, body = self._request('POST', 'auth', {'password': password})
         session = (body or {}).get('session') or {}
         if status != 200 or not session.get('valid'):
             raise PiholeError(f'login returned {status}')
         self.sid = session.get('sid')
+
+    def _read_password(self):
+        if not self.password_file:
+            return None
+        try:
+            return self.password_file.read_text().strip()
+        except OSError as error:
+            raise PiholeError(f'cannot read {self.password_file}: {error}') from error
 
     def _request(self, method, path, body=None):
         request = urllib.request.Request(

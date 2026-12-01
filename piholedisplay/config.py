@@ -7,14 +7,20 @@ OVERRIDES = 'config.local.json'
 
 
 @dataclass(frozen=True)
+class PiholeConfig:
+    api_url: str
+    password_file: str | None = None
+    password: str | None = None
+
+
+@dataclass(frozen=True)
 class Config:
     interval_minutes: float
     retry_seconds: float
     draw_inverted: bool
     corner_padding: int
     log_level: str
-    api_url: str
-    password_file: str | None
+    piholes: tuple[PiholeConfig, ...]
     http_port: int
     http_max_age_seconds: float
     phrases: tuple[str, ...]
@@ -42,8 +48,7 @@ def load_config(directory):
         draw_inverted=values['draw_inverted'],
         corner_padding=values['corner_padding'],
         log_level=values['log_level'],
-        api_url=values['pihole']['api_url'],
-        password_file=values['pihole']['password_file'],
+        piholes=tuple(PiholeConfig(**instance) for instance in values['piholes']),
         http_port=values['http']['port'],
         http_max_age_seconds=values['http']['max_age_seconds'],
         phrases=tuple(values['phrases']),
