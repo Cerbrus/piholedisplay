@@ -98,7 +98,7 @@ class App:
                     requested = self.signals.take_redraw()
                     due = next_render is None or now >= next_render or status != was_status or requested
                     if due:
-                        next_render = self._next_render(now, status)
+                        next_render = now + timedelta(minutes=self.config.interval_minutes)
                 if due:
                     self._show(frame)
                 was_status = status
@@ -111,13 +111,6 @@ class App:
                 self.signals.wait(max(wait, 1))
         finally:
             self._shutdown()
-
-    def _next_render(self, now, status):
-        scheduled = now + timedelta(minutes=self.config.interval_minutes)
-        settling = SETTLE_SECONDS - self.stats.uptime_seconds if status == READY else 0
-        if settling > 0:
-            return min(scheduled, now + timedelta(seconds=settling))
-        return scheduled
 
     def _status(self, ok, system):
         if ok:
