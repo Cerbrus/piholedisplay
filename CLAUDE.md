@@ -40,7 +40,7 @@ tests/                     pytest; tests/fixtures/pihole.json has real v6 respon
 ## How it works
 
 - `App.run` loops: read the config, fetch Pi-hole statistics, draw when the interval has passed or when the status (ready, starting, down) changed, then wait. While not ready it retries every `retry_seconds` without redrawing: an e-paper refresh takes about 15 seconds of flashing.
-- "Starting" covers the minutes after a boot or an FTL restart: FTL refuses connections for a few minutes after a boot, then answers with near-zero numbers until it has copied the last 24 hours from its database into memory and counted them. `info/database` tells: the history is in when the in-memory `earliest_timestamp` lies before FTL's start and the summary total has caught up with the in-memory `queries`. When there is no older history, "Starting" ends 10 minutes after FTL started.
+- "Starting" covers the minutes after a boot or an FTL restart: FTL refuses connections for a few minutes after a boot, then answers with an empty chart until it has copied the last 24 hours from its database into memory and counted them. The summary total is right from the start (measured 2026-12-01), so the history is in once its buckets add up to 99% of that total. "Starting" ends 10 minutes after FTL started at the latest, and a frame drawn before that mark is drawn again at it, as a safety net.
 - `SIGUSR1` asks for a redraw now; the unit maps `systemctl reload pihole-display` to it.
 - `render(frame)` is a pure function from a `Frame` to a `Canvas`. Everything on screen is addressed as `'black'` or `'red'`; the two 1-bit layers must never share a pixel (a test checks this).
 - Every second refresh has `frame.alternate` set, which swaps the two lower grid rows.
@@ -54,7 +54,7 @@ tests/                     pytest; tests/fixtures/pihole.json has real v6 respon
 
 - **GPIO goes through `rpi-lgpio`**, the `RPi.GPIO` stand-in on current Raspberry Pi OS. It refuses pins the kernel already owns: the vendored `epdif.py` differs from upstream by one removed line, the setup of the SPI chip-select pin.
 - **Python 3.11+, Pillow 9.4+** (what Raspberry Pi OS Bookworm ships). There are no other runtime dependencies; HTTP goes through `urllib`.
-- **Pi-hole API is v6**: `POST /api/auth` with the password from `/etc/pihole/cli_pw`, then `stats/summary`, `history`, `dns/blocking`, `info/messages/count`, `info/version`, `info/ftl`, `info/database` with the `X-FTL-SID` header. Pi-hole allows 16 sessions: the client keeps one, logs in again on a 401 and logs out on exit.
+- **Pi-hole API is v6**: `POST /api/auth` with the password from `/etc/pihole/cli_pw`, then `stats/summary`, `history`, `dns/blocking`, `info/messages/count`, `info/version`, `info/ftl` with the `X-FTL-SID` header. Pi-hole allows 16 sessions: the client keeps one, logs in again on a 401 and logs out on exit.
 - **Layout is pixel-exact and was agreed in mockup rounds.** After a change to `screen.py` or `icons.py`, run `--demo docs` and look at the pictures.
 - Fonts load with Pillow's basic layout engine. With Raqm (the default on Linux) the same text is up to 8% wider than on Windows and the layout overflows; a test pins the advances.
 - A new icon needs a `meaning`; `docs/icons.md` and `docs/icons/` are generated from it, and a test fails when they are stale.

@@ -165,6 +165,13 @@ def test_stops_waiting_for_the_history_ten_minutes_after_pihole_started(config_d
     assert frames[1].pihole.uptime_seconds == 650
 
 
+def test_draws_again_ten_minutes_after_pihole_started_when_ready_earlier(config_dir):
+    app, client, frames = run(config_dir, [demo_pihole(uptime_seconds=200), demo_pihole()], rounds=2)
+
+    assert [frame.refreshed for frame in frames] == [START, START + timedelta(seconds=400)]
+    assert app.signals.waits == [400, 1800]
+
+
 def test_shows_starting_while_pihole_is_unreachable_right_after_boot(config_dir):
     results = [PiholeError('refused'), demo_pihole(uptime_seconds=60, loading=True), demo_pihole()]
 
