@@ -17,6 +17,7 @@ class PiholeStats:
     messages: int
     update: str | None
     uptime_seconds: float
+    loading: bool
 
 
 @dataclass(frozen=True)

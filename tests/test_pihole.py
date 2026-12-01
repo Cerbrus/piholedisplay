@@ -21,8 +21,13 @@ def stats(**overrides):
         data['info/messages/count'],
         data['info/version'],
         data['info/ftl'],
+        data['info/database'],
         NOW,
     )
+
+
+def database(**changes):
+    return {**FIXTURE['info/database'], **changes}
 
 
 def test_parse_stats_reads_the_summary():
@@ -39,6 +44,20 @@ def test_parse_stats_reads_the_summary():
     assert parsed.blocking_until is None
     assert parsed.update is None
     assert parsed.uptime_seconds == 3373.4315
+    assert not parsed.loading
+
+
+def test_history_is_loading_until_older_queries_are_in_memory():
+    started = NOW.timestamp() - 3373.4315
+
+    assert stats(**{'info/database': database(earliest_timestamp=started + 5)}).loading
+    assert stats(**{'info/database': database(earliest_timestamp=started - 30)}).loading
+    assert stats(**{'info/database': database(earliest_timestamp=0)}).loading
+
+
+def test_history_is_loading_until_the_copied_queries_are_counted():
+    assert stats(**{'info/database': database(queries=71100)}).loading
+    assert not stats(**{'info/database': database(queries=71000)}).loading
 
 
 def test_parse_stats_keeps_history_in_time_order():
