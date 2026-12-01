@@ -37,6 +37,7 @@ def demo_pihole(**changes):
         'messages': 0,
         'update': None,
         'uptime_seconds': 12 * 86400,
+        'loading': False,
     }
     return PiholeStats(**{**values, **changes})
 
@@ -70,6 +71,11 @@ def demo_frames():
             overlay=Overlay('shield', 'Blocking off', 'until 12:15'),
         ),
         'no-data': frame(overlay=Overlay('warning', 'No data', 'since 11:50')),
+        'starting': Frame(
+            system=demo_system(uptime_seconds=240),
+            refreshed=NOW,
+            overlay=Overlay('power', 'Starting', 'since 11:56'),
+        ),
     }
 
 

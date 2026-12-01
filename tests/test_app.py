@@ -87,7 +87,7 @@ def config_dir(tmp_path):
     return tmp_path
 
 
-def run(config_dir, results, rounds, redraws=(), wake_after=None, **options):
+def run(config_dir, results, rounds, redraws=(), wake_after=None, system=None, **options):
     clock = Clock()
     frames = []
     client = Client(results)
@@ -95,7 +95,7 @@ def run(config_dir, results, rounds, redraws=(), wake_after=None, **options):
         config_dir,
         Display(),
         client_factory=lambda *_: client,
-        system_reader=demo_system,
+        system_reader=lambda: system or demo_system(),
         server_factory=Server,
         clock=clock,
         signals=FakeSignals(clock, rounds, redraws, wake_after),
@@ -141,11 +141,44 @@ def test_recovery_redraws_without_waiting_for_the_interval(config_dir):
     assert frames[1].refreshed == START + timedelta(seconds=60)
 
 
-def test_redraws_early_while_pihole_is_still_loading_its_history(config_dir):
-    app, client, frames = run(config_dir, [demo_pihole(uptime_seconds=120), demo_pihole()], rounds=2)
+def overlays(frames):
+    return [frame.overlay.title if frame.overlay else None for frame in frames]
 
-    assert [frame.refreshed for frame in frames] == [START, START + timedelta(seconds=480)]
-    assert app.signals.waits == [480, 1800]
+
+def test_shows_starting_until_pihole_has_loaded_its_history(config_dir):
+    loading = demo_pihole(uptime_seconds=120, loading=True)
+    app, client, frames = run(config_dir, [loading, loading, demo_pihole()], rounds=3)
+
+    assert overlays(frames) == ['Starting', None]
+    assert frames[0].overlay.detail == 'since 11:58'
+    assert frames[0].pihole is None
+    assert frames[1].refreshed == START + timedelta(seconds=120)
+    assert app.signals.waits == [60, 60, 1800]
+
+
+def test_stops_waiting_for_the_history_ten_minutes_after_pihole_started(config_dir):
+    results = [demo_pihole(uptime_seconds=590, loading=True), demo_pihole(uptime_seconds=650, loading=True)]
+
+    app, client, frames = run(config_dir, results, rounds=2)
+
+    assert overlays(frames) == ['Starting', None]
+    assert frames[1].pihole.uptime_seconds == 650
+
+
+def test_shows_starting_while_pihole_is_unreachable_right_after_boot(config_dir):
+    results = [PiholeError('refused'), demo_pihole(uptime_seconds=60, loading=True), demo_pihole()]
+
+    app, client, frames = run(config_dir, results, rounds=3, system=demo_system(uptime_seconds=120))
+
+    assert overlays(frames) == ['Starting', None]
+    assert frames[0].overlay.detail == 'since 11:58'
+    assert app.signals.waits == [60, 60, 1800]
+
+
+def test_shows_no_data_when_pihole_stays_unreachable_after_boot(config_dir):
+    app, client, frames = run(config_dir, [PiholeError('refused')], rounds=1, system=demo_system(uptime_seconds=600))
+
+    assert overlays(frames) == ['No data']
 
 
 def test_redraw_request_draws_without_waiting_for_the_interval(config_dir):
@@ -297,7 +330,7 @@ def test_png_shows_no_data_while_pihole_is_down(config_dir):
 
     app.png()
 
-    assert app._overlay(False).title == 'No data'
+    assert app._frame(app.clock(), False, False)[1].overlay.title == 'No data'
     assert app.stats == demo_pihole()
 
 

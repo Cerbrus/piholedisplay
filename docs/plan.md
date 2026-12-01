@@ -37,7 +37,7 @@ The Pi was reinstalled with Raspberry Pi OS Lite 32-bit (Debian 13, Python 3.13,
 Found on the real hardware and fixed:
 
 - `rpi-lgpio` refuses to claim the SPI chip-select pin (GPIO 8) that the vendored `epdif.py` set up as an output, because the kernel's SPI driver owns it. The line is removed; the SPI driver toggles chip select by itself.
-- The frame drawn right after a boot showed 0%: FTL answers before it has loaded its history. A frame drawn within 10 minutes after FTL started is now redrawn when those 10 minutes are over.
+- The frame drawn right after a boot showed 0%: FTL answers before it has loaded its history. A frame drawn within 10 minutes after FTL started was redrawn when those 10 minutes were over. That still drew a near-empty chart first (2026-12-01: FTL started 13:00:49, answered from 13:03:54, had the history in at 13:05:39), so the display now shows "Starting" until `info/database` says the history is loaded, and draws the real frame then.
 - The CLI password session is not strictly read-only: it can delete diagnostics messages.
 
 ## Panel wear

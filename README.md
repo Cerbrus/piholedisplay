@@ -10,6 +10,7 @@ A red bar over the chart reports a state that needs attention:
 
 | | |
 |---|---|
+| ![Starting](docs/screens/starting.png) | Pi-hole is starting or still loading the last 24 hours; the real numbers follow as soon as they are in |
 | ![Blocking off](docs/screens/blocking-off.png) | Blocking is switched off, with the time it comes back when it was paused with a timer |
 | ![No data](docs/screens/no-data.png) | Pi-hole does not answer; the numbers are the last ones received |
 | ![Stopped](docs/screens/stopped.png) | The display service was stopped; e-paper keeps its last picture, so this one says so |

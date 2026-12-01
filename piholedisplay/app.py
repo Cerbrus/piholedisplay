@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 FALLBACK_PHRASE = 'Blocked'
 SETTLE_SECONDS = 600
 SNAPSHOT_SCALE = 4
+READY, STARTING, DOWN = 'ready', 'starting', 'down'
 
 
 def pick_phrase(phrases, blocked, rng=random):
@@ -85,7 +86,7 @@ class App:
 
     def run(self):
         next_render = None
-        was_ok = None
+        was_status = None
         self.last_success = self.clock()
         try:
             while not self.signals.stopping:
@@ -93,31 +94,31 @@ class App:
                 logging.getLogger().setLevel(self.config.log_level)
                 now = self.clock()
                 with self.lock:
-                    ok = self._fetch(now)
+                    status, frame = self._frame(now, self._fetch(now), bool(self.refreshes % 2))
                     requested = self.signals.take_redraw()
-                    due = next_render is None or now >= next_render or ok != was_ok or requested
-                    frame = self._frame(now, ok, bool(self.refreshes % 2)) if due else None
+                    due = next_render is None or now >= next_render or status != was_status or requested
                     if due:
-                        next_render = self._next_render(now, ok)
-                if frame:
+                        next_render = now + timedelta(minutes=self.config.interval_minutes)
+                if due:
                     self._show(frame)
-                was_ok = ok
+                was_status = status
                 if self.once or self.config.interval_minutes <= 0:
                     return
                 self._serve()
                 wait = (next_render - self.clock()).total_seconds()
-                if not ok:
+                if status != READY:
                     wait = min(wait, self.config.retry_seconds)
                 self.signals.wait(max(wait, 1))
         finally:
             self._shutdown()
 
-    def _next_render(self, now, ok):
-        scheduled = now + timedelta(minutes=self.config.interval_minutes)
-        settling = SETTLE_SECONDS - self.stats.uptime_seconds if ok else 0
-        if settling > 0:
-            return min(scheduled, now + timedelta(seconds=settling))
-        return scheduled
+    def _status(self, ok, system):
+        if ok:
+            settling = self.stats.loading and self.stats.uptime_seconds < SETTLE_SECONDS
+            return STARTING if settling else READY
+        uptime = system.uptime_seconds
+        booting = self.stats is None and uptime is not None and uptime < SETTLE_SECONDS
+        return STARTING if booting else DOWN
 
     def _fetch(self, now):
         key = (self.config.api_url, self.config.password_file)
@@ -138,8 +139,11 @@ class App:
             self.blocking_off_since = now
         return True
 
-    def _overlay(self, ok):
-        if not ok:
+    def _overlay(self, status, now, system):
+        if status == STARTING:
+            uptime = self.stats.uptime_seconds if self.stats else system.uptime_seconds
+            return Overlay('power', 'Starting', f'since {now - timedelta(seconds=uptime):%H:%M}')
+        if status == DOWN:
             return Overlay('warning', 'No data', f'since {self.last_success:%H:%M}')
         if not self.stats.blocking:
             until = self.stats.blocking_until
@@ -148,13 +152,16 @@ class App:
         return None
 
     def _frame(self, now, ok, alternate):
-        return Frame(
-            system=self.system_reader(),
+        system = self.system_reader()
+        status = self._status(ok, system)
+        pihole = None if status == STARTING else self.stats
+        return status, Frame(
+            system=system,
             refreshed=now,
-            pihole=self.stats,
-            phrase=pick_phrase(self.config.phrases, self.stats.blocked, self.rng) if self.stats else FALLBACK_PHRASE,
+            pihole=pihole,
+            phrase=pick_phrase(self.config.phrases, pihole.blocked, self.rng) if pihole else FALLBACK_PHRASE,
             alternate=alternate,
-            overlay=self._overlay(ok),
+            overlay=self._overlay(status, now, system),
         )
 
     def _show(self, frame):
@@ -167,7 +174,7 @@ class App:
         with self.lock:
             now = self.clock()
             if refresh or not self.snapshot or (now - self.snapshot_taken).total_seconds() >= self.config.http_max_age_seconds:
-                frame = self._frame(now, self._fetch(now), bool(self.snapshots % 2))
+                _, frame = self._frame(now, self._fetch(now), bool(self.snapshots % 2))
                 buffer = io.BytesIO()
                 render(frame).to_rgb(SNAPSHOT_SCALE).save(buffer, 'PNG')
                 self.snapshot = buffer.getvalue()
