@@ -21,13 +21,8 @@ def stats(**overrides):
         data['info/messages/count'],
         data['info/version'],
         data['info/ftl'],
-        data['info/database'],
         NOW,
     )
-
-
-def database(**changes):
-    return {**FIXTURE['info/database'], **changes}
 
 
 def test_parse_stats_reads_the_summary():
@@ -47,17 +42,16 @@ def test_parse_stats_reads_the_summary():
     assert not parsed.loading
 
 
-def test_history_is_loading_until_older_queries_are_in_memory():
-    started = NOW.timestamp() - 3373.4315
-
-    assert stats(**{'info/database': database(earliest_timestamp=started + 5)}).loading
-    assert stats(**{'info/database': database(earliest_timestamp=started - 30)}).loading
-    assert stats(**{'info/database': database(earliest_timestamp=0)}).loading
+def summary_with_total(total):
+    summary = FIXTURE['stats/summary']
+    return {**summary, 'queries': {**summary['queries'], 'total': total}}
 
 
-def test_history_is_loading_until_the_copied_queries_are_counted():
-    assert stats(**{'info/database': database(queries=71100)}).loading
-    assert not stats(**{'info/database': database(queries=71000)}).loading
+def test_history_is_loading_until_it_adds_up_to_the_summary_total():
+    assert stats(**{'stats/summary': summary_with_total(144599)}).loading
+    assert stats(**{'stats/summary': summary_with_total(68200)}).loading
+    assert not stats(**{'stats/summary': summary_with_total(68100)}).loading
+    assert not stats(**{'stats/summary': summary_with_total(0)}).loading
 
 
 def test_parse_stats_keeps_history_in_time_order():

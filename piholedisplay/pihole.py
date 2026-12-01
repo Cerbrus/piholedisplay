@@ -10,8 +10,7 @@ from .model import PiholeStats
 log = logging.getLogger(__name__)
 
 COMPONENTS = ('core', 'web', 'ftl')
-START_MARGIN_SECONDS = 60
-PARSED_SHARE = 0.95
+LOADED_SHARE = 0.99
 
 
 class PiholeError(Exception):
@@ -36,19 +35,15 @@ def queries_per_minute(history):
     return round(previous['total'] / minutes) if minutes > 0 else 0
 
 
-def history_loading(total, database, uptime_seconds, now):
-    started = now.timestamp() - uptime_seconds
-    earliest = database['earliest_timestamp']
-    copied = 0 < earliest < started - START_MARGIN_SECONDS
-    return not copied or total < PARSED_SHARE * database['queries']
+def history_loading(total, entries):
+    return sum(entry['total'] for entry in entries) < LOADED_SHARE * total
 
 
-def parse_stats(summary, history, blocking, messages, version, ftl, database, now):
+def parse_stats(summary, history, blocking, messages, version, ftl, now):
     entries = sorted(history['history'], key=lambda entry: entry['timestamp'])
     queries, gravity = summary['queries'], summary['gravity']
     updated = gravity.get('last_update')
     timer = blocking.get('timer')
-    uptime_seconds = ftl['ftl']['uptime'] / 1000
     return PiholeStats(
         blocked=queries['blocked'],
         total=queries['total'],
@@ -62,8 +57,8 @@ def parse_stats(summary, history, blocking, messages, version, ftl, database, no
         blocking_until=now + timedelta(seconds=timer) if timer else None,
         messages=messages['count'],
         update=parse_update(version['version']),
-        uptime_seconds=uptime_seconds,
-        loading=history_loading(queries['total'], database, uptime_seconds, now),
+        uptime_seconds=ftl['ftl']['uptime'] / 1000,
+        loading=history_loading(queries['total'], entries),
     )
 
 
@@ -84,7 +79,6 @@ class PiholeClient:
                 self._get('info/messages/count'),
                 self._get('info/version'),
                 self._get('info/ftl'),
-                self._get('info/database'),
                 now,
             )
         except (KeyError, TypeError, ValueError) as error:
