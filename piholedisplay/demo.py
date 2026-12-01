@@ -18,7 +18,8 @@ def demo_history(buckets=144):
     history = []
     for index in range(buckets):
         total = int(max(60, 400 + 350 * math.sin(index / buckets * math.pi * 2 - 1.2) + rng.randint(0, 250)))
-        history.append((total, int(total * rng.uniform(0.1, 0.3))))
+        timestamp = int(NOW.timestamp()) - (buckets - index) * 600 + 300
+        history.append((timestamp, total, int(total * rng.uniform(0.1, 0.3))))
     return tuple(history)
 
 
@@ -28,6 +29,7 @@ def demo_pihole(**changes):
         'total': 67512,
         'percent_blocked': 18.4,
         'clients': 23,
+        'client_ips': frozenset(f'192.168.1.{host}' for host in range(100, 123)),
         'blocklist_size': 1243118,
         'blocklist_updated': NOW - timedelta(days=3, hours=4),
         'queries_per_minute': 47,
@@ -44,7 +46,7 @@ def demo_pihole(**changes):
 
 def demo_system(**changes):
     values = {
-        'host': 'pi-hole.local',
+        'host': 'pihole2',
         'ip_address': '192.168.1.104',
         'memory_percent': 36,
         'disk_percent': 37,
@@ -57,8 +59,9 @@ def demo_system(**changes):
 
 
 def demo_frames():
-    def frame(pihole=None, system=None, **changes):
-        return Frame(system=system or demo_system(), refreshed=NOW, pihole=pihole or demo_pihole(), phrase='Yeeted', **changes)
+    def frame(pihole=None, system=None, piholes=(True, True), **changes):
+        pihole = pihole or demo_pihole()
+        return Frame(system=system or demo_system(), refreshed=NOW, pihole=pihole, phrase='Yeeted', piholes=piholes, **changes)
 
     return {
         'normal-1': frame(),
@@ -70,7 +73,8 @@ def demo_frames():
             alternate=True,
             overlay=Overlay('shield', 'Blocking off', 'until 12:15'),
         ),
-        'no-data': frame(overlay=Overlay('warning', 'No data', 'since 11:50')),
+        'one-down': frame(piholes=(True, False)),
+        'no-data': frame(piholes=(False, False), overlay=Overlay('warning', 'No data', 'since 11:50')),
         'starting': Frame(
             system=demo_system(uptime_seconds=240),
             refreshed=NOW,

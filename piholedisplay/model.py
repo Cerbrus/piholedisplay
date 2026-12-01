@@ -8,10 +8,11 @@ class PiholeStats:
     total: int
     percent_blocked: float
     clients: int
+    client_ips: frozenset[str]
     blocklist_size: int
     blocklist_updated: datetime | None
     queries_per_minute: int
-    history: tuple[tuple[int, int], ...]
+    history: tuple[tuple[int, int, int], ...]
     blocking: bool
     blocking_until: datetime | None
     messages: int
@@ -47,3 +48,4 @@ class Frame:
     phrase: str = 'Blocked'
     alternate: bool = False
     overlay: Overlay | None = None
+    piholes: tuple[bool, ...] = ()

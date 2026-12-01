@@ -1,12 +1,13 @@
 import io
 import json
 import urllib.error
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from piholedisplay.pihole import PiholeClient, PiholeError, parse_stats, parse_update, queries_per_minute
+from piholedisplay.pihole import PiholeClient, PiholeError, combine, parse_stats, parse_update, queries_per_minute
 
 FIXTURE = json.loads((Path(__file__).parent / 'fixtures' / 'pihole.json').read_text())
 NOW = datetime(2026, 11, 27, 12, 0)
@@ -17,6 +18,7 @@ def stats(**overrides):
     return parse_stats(
         data['stats/summary'],
         data['history'],
+        data['stats/top_clients'],
         data['dns/blocking'],
         data['info/messages/count'],
         data['info/version'],
@@ -32,6 +34,8 @@ def test_parse_stats_reads_the_summary():
     assert parsed.total == 67512
     assert round(parsed.percent_blocked, 1) == 18.4
     assert parsed.clients == 23
+    assert len(parsed.client_ips) == 23
+    assert '192.168.1.100' in parsed.client_ips
     assert parsed.blocklist_size == 1243118
     assert parsed.blocklist_updated == datetime.fromtimestamp(1795316342)
     assert parsed.messages == 1
@@ -60,7 +64,56 @@ def test_parse_stats_keeps_history_in_time_order():
     assert stats(history=reversed_history).history == stats().history
     assert len(stats().history) == 145
     first = FIXTURE['history']['history'][0]
-    assert stats().history[0] == (first['total'], first['blocked'])
+    assert stats().history[0] == (first['timestamp'], first['total'], first['blocked'])
+
+
+def test_combine_of_one_instance_is_that_instance():
+    parsed = stats()
+
+    assert combine([parsed]) is parsed
+
+
+def test_combine_sums_queries_and_unites_clients():
+    first = stats()
+    second = replace(
+        first,
+        blocked=1000,
+        total=10000,
+        client_ips=frozenset({'192.168.1.100', '192.168.1.200'}),
+        queries_per_minute=5,
+        messages=2,
+        update='v6.7',
+        blocklist_size=1,
+    )
+
+    combined = combine([first, second])
+
+    assert combined.blocked == 13431
+    assert combined.total == 77512
+    assert combined.percent_blocked == pytest.approx(100 * 13431 / 77512)
+    assert combined.clients == 24
+    assert combined.queries_per_minute == first.queries_per_minute + 5
+    assert combined.messages == 3
+    assert combined.update == 'v6.7'
+    assert combined.blocklist_size == first.blocklist_size
+
+
+def test_combine_adds_history_buckets_by_time():
+    first = replace(stats(), history=((300, 10, 1), (900, 20, 2)))
+    second = replace(stats(), history=((900, 5, 1), (1500, 7, 3)))
+
+    assert combine([second, first]).history == ((300, 10, 1), (900, 25, 3), (1500, 7, 3))
+
+
+def test_combine_blocking_is_off_when_any_instance_is_off():
+    on, untimed = stats(), replace(stats(), blocking=False)
+    early = replace(untimed, blocking_until=NOW + timedelta(minutes=5))
+    late = replace(untimed, blocking_until=NOW + timedelta(minutes=15))
+
+    assert combine([on, on]).blocking
+    assert not combine([on, early]).blocking
+    assert combine([on, early, late]).blocking_until == NOW + timedelta(minutes=15)
+    assert combine([early, untimed]).blocking_until is None
 
 
 def test_queries_per_minute_uses_the_last_complete_bucket():
@@ -130,7 +183,7 @@ class FakeApi:
         if path == 'auth':
             self.valid_sids.discard(sid)
             return Response(204, None)
-        return Response(200, FIXTURE[path])
+        return Response(200, FIXTURE[path.partition('?')[0]])
 
 
 @pytest.fixture
@@ -171,6 +224,22 @@ def test_client_logs_out_on_close(password_file):
     assert api.calls[-1] == ('DELETE', 'auth', 'sid-1')
     assert not api.valid_sids
     assert client.sid is None
+
+
+def test_client_logs_in_with_an_inline_password():
+    api = FakeApi()
+
+    PiholeClient('http://localhost/api', password='secret', opener=api).fetch(NOW)
+
+    assert api.logins == 1
+
+
+def test_client_asks_for_every_client_it_knows(password_file):
+    api = FakeApi()
+
+    PiholeClient('http://localhost/api', password_file, opener=api).fetch(NOW)
+
+    assert ('GET', 'stats/top_clients?count=10000', 'sid-1') in api.calls
 
 
 def test_client_reports_an_unreachable_api(password_file):

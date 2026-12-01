@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from .config import load_config
 from .model import Frame, Overlay
-from .pihole import PiholeClient, PiholeError
+from .pihole import PiholeClient, PiholeError, combine
 from .screen import phrase_fits, render
 from .system import read_system
 from .web import FrameServer
@@ -18,6 +18,10 @@ FALLBACK_PHRASE = 'Blocked'
 SETTLE_SECONDS = 600
 SNAPSHOT_SCALE = 4
 READY, STARTING, DOWN = 'ready', 'starting', 'down'
+
+
+def is_ready(stats):
+    return not (stats.loading and stats.uptime_seconds < SETTLE_SECONDS)
 
 
 def pick_phrase(phrases, blocked, rng=random):
@@ -70,9 +74,9 @@ class App:
         self.clock = clock
         self.signals = signals or Signals()
         self.rng = rng
-        self.client = None
-        self.client_key = None
+        self.clients = {}
         self.stats = None
+        self.answered = False
         self.last_success = None
         self.blocking_off_since = None
         self.refreshes = 0
@@ -86,7 +90,7 @@ class App:
 
     def run(self):
         next_render = None
-        was_status = None
+        was_state = None
         self.last_success = self.clock()
         try:
             while not self.signals.stopping:
@@ -96,52 +100,62 @@ class App:
                 with self.lock:
                     status, frame = self._frame(now, self._fetch(now), bool(self.refreshes % 2))
                     requested = self.signals.take_redraw()
-                    due = next_render is None or now >= next_render or status != was_status or requested
+                    state = (status, frame.piholes)
+                    due = next_render is None or now >= next_render or state != was_state or requested
                     if due:
                         next_render = now + timedelta(minutes=self.config.interval_minutes)
                 if due:
                     self._show(frame)
-                was_status = status
+                was_state = state
                 if self.once or self.config.interval_minutes <= 0:
                     return
                 self._serve()
                 wait = (next_render - self.clock()).total_seconds()
-                if status != READY:
+                if status != READY or not all(frame.piholes):
                     wait = min(wait, self.config.retry_seconds)
                 self.signals.wait(max(wait, 1))
         finally:
             self._shutdown()
 
-    def _status(self, ok, system):
-        if ok:
-            settling = self.stats.loading and self.stats.uptime_seconds < SETTLE_SECONDS
-            return STARTING if settling else READY
+    def _status(self, now, results, system):
+        fetched = [stats for stats in results if stats]
+        ready = [stats for stats in fetched if is_ready(stats)]
+        if fetched:
+            self.last_success = now
+            self.answered = True
+        if ready:
+            self.stats = combine(ready)
+            if self.stats.blocking:
+                self.blocking_off_since = None
+            elif not self.blocking_off_since:
+                self.blocking_off_since = now
+            return READY, None
+        if fetched:
+            return STARTING, fetched[0].uptime_seconds
         uptime = system.uptime_seconds
-        booting = self.stats is None and uptime is not None and uptime < SETTLE_SECONDS
-        return STARTING if booting else DOWN
+        booting = not self.answered and uptime is not None and uptime < SETTLE_SECONDS
+        return (STARTING, uptime) if booting else (DOWN, None)
+
+    def _sync_clients(self):
+        for instance in [instance for instance in self.clients if instance not in self.config.piholes]:
+            self.clients.pop(instance).close()
+        for instance in self.config.piholes:
+            if instance not in self.clients:
+                self.clients[instance] = self.client_factory(instance.api_url, instance.password_file, instance.password)
 
     def _fetch(self, now):
-        key = (self.config.api_url, self.config.password_file)
-        if key != self.client_key:
-            if self.client:
-                self.client.close()
-            self.client = self.client_factory(*key)
-            self.client_key = key
-        try:
-            self.stats = self.client.fetch(now)
-        except PiholeError as error:
-            log.error('No data from Pi-hole: %s', error)
-            return False
-        self.last_success = now
-        if self.stats.blocking:
-            self.blocking_off_since = None
-        elif not self.blocking_off_since:
-            self.blocking_off_since = now
-        return True
+        self._sync_clients()
+        results = []
+        for instance in self.config.piholes:
+            try:
+                results.append(self.clients[instance].fetch(now))
+            except PiholeError as error:
+                log.error('No data from %s: %s', instance.api_url, error)
+                results.append(None)
+        return results
 
-    def _overlay(self, status, now, system):
+    def _overlay(self, status, now, uptime):
         if status == STARTING:
-            uptime = self.stats.uptime_seconds if self.stats else system.uptime_seconds
             return Overlay('power', 'Starting', f'since {now - timedelta(seconds=uptime):%H:%M}')
         if status == DOWN:
             return Overlay('warning', 'No data', f'since {self.last_success:%H:%M}')
@@ -151,9 +165,9 @@ class App:
             return Overlay('shield', 'Blocking off', detail)
         return None
 
-    def _frame(self, now, ok, alternate):
+    def _frame(self, now, results, alternate):
         system = self.system_reader()
-        status = self._status(ok, system)
+        status, uptime = self._status(now, results, system)
         pihole = None if status == STARTING else self.stats
         return status, Frame(
             system=system,
@@ -161,7 +175,8 @@ class App:
             pihole=pihole,
             phrase=pick_phrase(self.config.phrases, pihole.blocked, self.rng) if pihole else FALLBACK_PHRASE,
             alternate=alternate,
-            overlay=self._overlay(status, now, system),
+            overlay=self._overlay(status, now, uptime),
+            piholes=tuple(bool(stats) and is_ready(stats) for stats in results),
         )
 
     def _show(self, frame):
@@ -203,5 +218,5 @@ class App:
                 self.display.show(canvas, self.config.draw_inverted)
             except Exception:
                 log.exception('Could not draw the stopped frame')
-        if self.client:
-            self.client.close()
+        for client in self.clients.values():
+            client.close()

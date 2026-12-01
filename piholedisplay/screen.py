@@ -71,7 +71,7 @@ def chart_columns(history, count):
         start, end = column * len(history) / count, (column + 1) * len(history) / count
         buckets = range(int(start), min(math.ceil(end), len(history)))
         shares = [(min(end, index + 1) - max(start, index), history[index]) for index in buckets]
-        columns.append(tuple(sum(share * entry[part] for share, entry in shares) for part in (0, 1)))
+        columns.append(tuple(sum(share * entry[part] for share, entry in shares) for part in (1, 2)))
     return columns
 
 
@@ -165,6 +165,10 @@ def _footer(canvas, frame, hours, stamp_right):
     if frame.pihole and frame.pihole.update:
         canvas.icon(88, FOOTER_Y, 'update', 'red')
         canvas.text(100, FOOTER_Y, fit(frame.pihole.update, 34, 8), 'red', size=8)
+    elif frame.pihole and len(frame.piholes) > 1:
+        color = 'black' if all(frame.piholes) else 'red'
+        canvas.icon(88, FOOTER_Y, 'servers', color)
+        canvas.text(100, FOOTER_Y, fit(f'{sum(frame.piholes)}/{len(frame.piholes)}', 34, 8), color, size=8)
     stamp = frame.refreshed.strftime('%d-%m %H:%M')
     canvas.icon(int(stamp_right - text_width(stamp, 8)) - 12, FOOTER_Y, 'clock')
     canvas.text(stamp_right, FOOTER_Y, stamp, size=8, align='right')

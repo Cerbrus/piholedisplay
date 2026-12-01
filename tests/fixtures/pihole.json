@@ -1094,6 +1094,128 @@
     ],
     "took": 0.002
   },
+  "stats/top_clients": {
+    "clients": [
+      {
+        "name": "laptop",
+        "ip": "192.168.1.100",
+        "count": 2000
+      },
+      {
+        "name": "phone",
+        "ip": "192.168.1.101",
+        "count": 1920
+      },
+      {
+        "name": "tv",
+        "ip": "192.168.1.102",
+        "count": 1840
+      },
+      {
+        "name": "printer",
+        "ip": "192.168.1.103",
+        "count": 1760
+      },
+      {
+        "name": "nas",
+        "ip": "192.168.1.104",
+        "count": 1680
+      },
+      {
+        "name": "tablet",
+        "ip": "192.168.1.105",
+        "count": 1600
+      },
+      {
+        "name": "watch",
+        "ip": "192.168.1.106",
+        "count": 1520
+      },
+      {
+        "name": "speaker",
+        "ip": "192.168.1.107",
+        "count": 1440
+      },
+      {
+        "name": "console",
+        "ip": "192.168.1.108",
+        "count": 1360
+      },
+      {
+        "name": "thermostat",
+        "ip": "192.168.1.109",
+        "count": 1280
+      },
+      {
+        "name": "doorbell",
+        "ip": "192.168.1.110",
+        "count": 1200
+      },
+      {
+        "name": "camera",
+        "ip": "192.168.1.111",
+        "count": 1120
+      },
+      {
+        "name": "desktop",
+        "ip": "192.168.1.112",
+        "count": 1040
+      },
+      {
+        "name": "router",
+        "ip": "192.168.1.113",
+        "count": 960
+      },
+      {
+        "name": "hub",
+        "ip": "192.168.1.114",
+        "count": 880
+      },
+      {
+        "name": "lamp",
+        "ip": "192.168.1.115",
+        "count": 800
+      },
+      {
+        "name": "plug",
+        "ip": "192.168.1.116",
+        "count": 720
+      },
+      {
+        "name": "vacuum",
+        "ip": "192.168.1.117",
+        "count": 640
+      },
+      {
+        "name": "ereader",
+        "ip": "192.168.1.118",
+        "count": 560
+      },
+      {
+        "name": "car",
+        "ip": "192.168.1.119",
+        "count": 480
+      },
+      {
+        "name": "fridge",
+        "ip": "192.168.1.120",
+        "count": 400
+      },
+      {
+        "name": "kettle",
+        "ip": "192.168.1.121",
+        "count": 320
+      },
+      {
+        "name": "",
+        "ip": "192.168.1.122",
+        "count": 240
+      }
+    ],
+    "total_queries": 67512,
+    "blocked_queries": 12431,
+    "took": 0.0011
+  },
   "dns/blocking": {
     "blocking": "enabled",
     "timer": null,

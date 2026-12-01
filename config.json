@@ -4,10 +4,12 @@
     "draw_inverted": true,
     "corner_padding": 0,
     "log_level": "INFO",
-    "pihole": {
-        "api_url": "http://localhost/api",
-        "password_file": "/etc/pihole/cli_pw"
-    },
+    "piholes": [
+        {
+            "api_url": "http://localhost/api",
+            "password_file": "/etc/pihole/cli_pw"
+        }
+    ],
     "http": {
         "port": 8081,
         "max_age_seconds": 120

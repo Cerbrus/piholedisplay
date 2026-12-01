@@ -19,6 +19,7 @@ This page is generated: run `python -m piholedisplay --demo docs` after changing
 | ![power](icons/power.png) | `power` | Uptime |
 | ![clock](icons/clock.png) | `clock` | Last refresh |
 | ![update](icons/update.png) | `update` | Pi-hole update available |
+| ![servers](icons/servers.png) | `servers` | Pi-holes answering, of those configured |
 | ![warning](icons/warning.png) | `warning` | Pi-hole diagnostics messages, or no data |
 | ![bolt](icons/bolt.png) | `bolt` | Under-voltage since boot |
 | ![pause](icons/pause.png) | `pause` | Service stopped |
