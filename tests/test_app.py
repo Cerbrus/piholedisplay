@@ -316,6 +316,27 @@ def test_a_starting_pihole_is_left_out_until_its_history_is_in(config_dir):
     assert frames[0].piholes == (True, False)
 
 
+def test_a_pihole_reloading_after_an_ftl_restart_keeps_its_last_numbers(config_dir):
+    reloading = demo_pihole(uptime_seconds=30, loading=True, total=5)
+
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], [demo_pihole(total=1000), reloading], rounds=2)
+
+    assert [frame.piholes for frame in frames] == [(True, True), (True, True)]
+    assert frames[1].pihole.total == demo_pihole().total + 1000
+    assert app.signals.waits == [1800, 1800]
+
+
+def test_a_pihole_that_stopped_answering_does_not_keep_its_last_numbers(config_dir):
+    reloading = demo_pihole(uptime_seconds=30, loading=True, total=5)
+    second = [demo_pihole(total=1000), PiholeError('refused'), reloading]
+
+    app, created, clients, frames = run_two(config_dir, [demo_pihole()], second, rounds=3)
+
+    assert [frame.piholes for frame in frames] == [(True, True), (True, False)]
+    assert frames[1].pihole == demo_pihole()
+    assert app.signals.waits == [1800, 60, 60]
+
+
 def test_starting_shows_only_while_no_pihole_is_ready(config_dir):
     loading = demo_pihole(uptime_seconds=120, loading=True)
 
