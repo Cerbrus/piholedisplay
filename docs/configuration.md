@@ -43,7 +43,7 @@ A list in `config.local.json` replaces the whole list in `config.json`, so repea
 }
 ```
 
-With more than one Pi-hole, the footer shows how many have their numbers in, out of how many are listed: `2/2` in black, or `1/2` in red when one did not answer or is still loading its history. A Pi-hole that does not answer, or is starting, is left out of the numbers until it is back. "No data" and "Starting" show only when no Pi-hole has numbers to show. The update notice takes the place of the count while there is one.
+With more than one Pi-hole, the footer shows how many have their numbers in, out of how many are listed: `2/2` in black, or `1/2` in red when one did not answer or is still loading its history. A Pi-hole that does not answer, or is starting, is left out of the numbers until it is back. One that was counted and is only reloading its history after an FTL restart keeps its last numbers meanwhile. "No data" and "Starting" show only when no Pi-hole has numbers to show. The update notice takes the place of the count while there is one.
 
 ## Phrases
 

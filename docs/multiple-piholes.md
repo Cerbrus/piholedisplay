@@ -49,7 +49,10 @@ Decided on 2026-12-01:
 7. **Blocklist**: size and age from the first ready Pi-hole in config order; the Pi-holes are synced from Pi-hole 1.
 8. **Blocking off**: with several Pi-holes off, "until" the latest timer when every one that is off has a timer, otherwise "since".
 9. **History**: buckets are added up by timestamp, so a Pi-hole with a shorter history lines up with the others.
+10. **Reloading after an FTL restart**: a Pi-hole that was ready and answers again while it reloads its history keeps its last ready numbers, so the count does not drop to `1/2`. nebula-sync restarts FTL on Pi-hole 2 at every run. A failed fetch drops the kept numbers.
 
 ## Implemented
 
-2026-12-01: config, clients, sums, count and demo frame `one-down`. Not yet tried against a second live Pi-hole.
+2026-12-01: config, clients, sums, count and demo frame `one-down`. Running on Pi-hole 2 with Pi-hole 1 since 2026-12-01 22:32.
+
+2026-12-01: decision 10, after the count showed `1/2` for the 2 minutes after each nebula-sync run (then every 15 minutes, since moved to 04:00 nightly).

@@ -75,6 +75,7 @@ class App:
         self.signals = signals or Signals()
         self.rng = rng
         self.clients = {}
+        self.last_ready = {}
         self.stats = None
         self.answered = False
         self.last_success = None
@@ -139,6 +140,7 @@ class App:
     def _sync_clients(self):
         for instance in [instance for instance in self.clients if instance not in self.config.piholes]:
             self.clients.pop(instance).close()
+            self.last_ready.pop(instance, None)
         for instance in self.config.piholes:
             if instance not in self.clients:
                 self.clients[instance] = self.client_factory(instance.api_url, instance.password_file, instance.password)
@@ -148,10 +150,15 @@ class App:
         results = []
         for instance in self.config.piholes:
             try:
-                results.append(self.clients[instance].fetch(now))
+                stats = self.clients[instance].fetch(now)
             except PiholeError as error:
                 log.error('No data from %s: %s', instance.api_url, error)
+                self.last_ready.pop(instance, None)
                 results.append(None)
+                continue
+            if is_ready(stats):
+                self.last_ready[instance] = stats
+            results.append(self.last_ready.get(instance, stats))
         return results
 
     def _overlay(self, status, now, uptime):
